@@ -16,7 +16,7 @@ required.
 ### Provider: mark the endpoint
 
 ```groovy
-implementation 'io.github.itsmykairos:sunset4j-spring-boot-starter:0.1.0-SNAPSHOT'
+implementation 'io.github.kairos-tools:sunset4j-spring-boot-starter:0.1.0-SNAPSHOT'
 ```
 
 ```java
@@ -45,7 +45,7 @@ the annotation. To keep serving and only log a warning, set `sunset4j.after-suns
 ### Consumer: add the client module
 
 ```groovy
-implementation 'io.github.itsmykairos:sunset4j-client:0.1.0-SNAPSHOT'
+implementation 'io.github.kairos-tools:sunset4j-client:0.1.0-SNAPSHOT'
 ```
 
 ```

@@ -1,6 +1,6 @@
 package com.example.provider;
 
-import io.github.itsmykairos.sunset4j.Sunset;
+import io.github.kairostools.sunset4j.Sunset;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.web.bind.annotation.GetMapping;
