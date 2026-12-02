@@ -1,0 +1,14 @@
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # sunsetenforcement can switch off 410 responses. Protect it in a real service.
+        include: health, deprecations, sunsetenforcement
+
+sunset4j:
+  sinks:
+    logging:
+      interval: 10s   # 1h by default; short here so there is something to see

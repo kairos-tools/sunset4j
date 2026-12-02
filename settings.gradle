@@ -1,0 +1,21 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'sunset4j'
+
+include 'sunset4j-core'
+include 'sunset4j-spring-boot-starter'
+include 'sunset4j-client'
+include 'integration-tests'
+include 'samples:provider'
+include 'samples:consumer'

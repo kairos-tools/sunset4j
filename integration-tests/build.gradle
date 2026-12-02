@@ -1,0 +1,12 @@
+description = 'Provider and consumer talking over HTTP, on whichever Boot version -PbootVersion names.'
+
+dependencies {
+    testImplementation project(':sunset4j-spring-boot-starter')
+    testImplementation project(':sunset4j-client')
+    testImplementation 'org.springframework.boot:spring-boot-starter-web'
+    testImplementation 'org.springframework.boot:spring-boot-starter-actuator'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    if (bootVersion.startsWith('4.')) {
+        testImplementation 'org.springframework.boot:spring-boot-starter-restclient'
+    }
+}

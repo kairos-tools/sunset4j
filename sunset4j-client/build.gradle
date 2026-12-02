@@ -1,0 +1,23 @@
+description = 'Sunset4j warnings for callers that use RestClient, RestTemplate or WebClient.'
+
+dependencies {
+    implementation "org.springframework.boot:spring-boot-autoconfigure:${bootBaseline}"
+    implementation 'org.slf4j:slf4j-api:2.0.16'
+
+    compileOnly platform("org.springframework.boot:spring-boot-dependencies:${bootBaseline}")
+    compileOnly 'org.springframework:spring-web'
+    compileOnly 'org.springframework:spring-webflux'
+    compileOnly 'io.projectreactor:reactor-core'
+
+    annotationProcessor platform("org.springframework.boot:spring-boot-dependencies:${bootBaseline}")
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-web'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    if (bootVersion.startsWith('4.')) {
+        // Boot 4 moved the HTTP client support out of the web starters.
+        testImplementation 'org.springframework.boot:spring-boot-starter-restclient'
+        testImplementation 'org.springframework.boot:spring-boot-starter-webclient'
+    }
+}

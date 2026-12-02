@@ -1,0 +1,42 @@
+description = 'Sunset4j for Spring MVC providers.'
+
+sourceSets {
+    jmh {
+        compileClasspath += sourceSets.main.output + sourceSets.test.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.test.runtimeClasspath
+    }
+}
+
+dependencies {
+    api project(':sunset4j-core')
+    implementation "org.springframework.boot:spring-boot-autoconfigure:${bootBaseline}"
+    implementation 'org.slf4j:slf4j-api:2.0.16'
+
+    // Everything below is already in the user's application, or is optional.
+    compileOnly platform("org.springframework.boot:spring-boot-dependencies:${bootBaseline}")
+    compileOnly 'org.springframework:spring-webmvc'
+    compileOnly 'jakarta.servlet:jakarta.servlet-api'
+    compileOnly 'org.springframework.boot:spring-boot-actuator-autoconfigure'
+    compileOnly 'com.fasterxml.jackson.core:jackson-annotations'
+    compileOnly 'org.springframework.security:spring-security-oauth2-resource-server'
+
+    annotationProcessor platform("org.springframework.boot:spring-boot-dependencies:${bootBaseline}")
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-web'
+    testImplementation 'org.springframework.boot:spring-boot-starter-actuator'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.security:spring-security-oauth2-resource-server'
+    testImplementation 'org.springframework.security:spring-security-oauth2-jose'
+
+    jmhImplementation 'org.openjdk.jmh:jmh-core:1.37'
+    jmhAnnotationProcessor 'org.openjdk.jmh:jmh-generator-annprocess:1.37'
+}
+
+tasks.register('jmh', JavaExec) {
+    group = 'verification'
+    description = 'Measures what Sunset4j adds to a request (NFR-1: under 50 microseconds).'
+    classpath = sourceSets.jmh.runtimeClasspath
+    mainClass = 'org.openjdk.jmh.Main'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+}
