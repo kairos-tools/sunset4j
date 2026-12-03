@@ -3,10 +3,10 @@
 Versions follow [Semantic Versioning](https://semver.org). **While the version is 0.x, settings, classes, log fields and
 metric names may change in a minor version.** Such changes are listed here.
 
-## 0.3.0 - unreleased
+## 0.3.0 - 2026-12-03
 
-The first version on Maven Central, so it contains everything built so far. It is published as the release candidate
-`0.3.0-RC1` first.
+The first release on Maven Central, so it contains everything built so far. The library code is the same as in the
+release candidate `0.3.0-RC1`.
 
 It needs Java 17+ and Spring Boot 3.2+ or 4, with Spring MVC on the provider side.
 

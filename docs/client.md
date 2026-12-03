@@ -4,7 +4,7 @@ Tells a consumer, in its own logs, that it calls something deprecated. It works 
 `Deprecation` or `Sunset`**, not only Sunset4j.
 
 ```groovy
-implementation 'io.github.kairos-tools:sunset4j-client:0.3.0-RC1'
+implementation 'io.github.kairos-tools:sunset4j-client:0.3.0'
 ```
 
 ```
