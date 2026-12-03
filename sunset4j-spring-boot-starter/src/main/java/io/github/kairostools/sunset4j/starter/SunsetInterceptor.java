@@ -63,8 +63,15 @@ class SunsetInterceptor implements HandlerInterceptor {
         if (!(handler instanceof HandlerMethod method)) {
             return true;
         }
-        RetiringEndpoint endpoint = registry.find(
-                method, request.getMethod(), request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        RetiringEndpoint endpoint;
+        boolean springAnnounces;
+        try {
+            endpoint = registry.find(method, request);
+            springAnnounces = endpoint != null && endpoint.isAnnouncedBySpring(request, method);
+        } catch (RuntimeException | LinkageError e) {
+            failures.add("work out which endpoint was called", e);
+            return true;
+        }
         // An async controller passes through here twice for one call.
         if (endpoint == null || request.getAttribute(SEEN_ATTRIBUTE) != null) {
             return true;
@@ -79,7 +86,7 @@ class SunsetInterceptor implements HandlerInterceptor {
             failures.add("work out a replacement link", e);
         }
         try {
-            writeHeaders(endpoint, replacement, response);
+            writeHeaders(endpoint, springAnnounces, replacement, response);
         } catch (RuntimeException | LinkageError e) {
             failures.add("write deprecation headers", e);
         }
@@ -110,6 +117,13 @@ class SunsetInterceptor implements HandlerInterceptor {
             }
         }
         if (outcome.isRefused()) {
+            if (springAnnounces) {
+                try {
+                    endpoint.letSpringAnnounce(request, response, method);
+                } catch (RuntimeException | LinkageError e) {
+                    failures.add("write deprecation headers", e);
+                }
+            }
             writeRefusal(endpoint, outcome, replacement, response);
         }
         return !outcome.isRefused();
@@ -134,15 +148,20 @@ class SunsetInterceptor implements HandlerInterceptor {
         return false;
     }
 
-    private void writeHeaders(RetiringEndpoint endpoint, String replacement, HttpServletResponse response) {
-        if (endpoint.deprecationHeader() != null) {
+    /** @param springAnnounces whether Spring adds its own headers later, in which case only the gaps are filled */
+    private void writeHeaders(RetiringEndpoint endpoint, boolean springAnnounces, String replacement,
+            HttpServletResponse response) {
+        boolean springDates = springAnnounces && endpoint.announced().deprecatedSince() != null;
+        if (endpoint.deprecationHeader() != null && !springDates) {
             response.setHeader("Deprecation", endpoint.deprecationHeader());
         }
-        response.setHeader("Sunset", endpoint.sunsetHeader());
+        if (!springAnnounces) {
+            response.setHeader("Sunset", endpoint.sunsetHeader());
+        }
         if (replacement != null) {
             response.addHeader("Link", "<" + replacement + ">; rel=\"successor-version\"");
         }
-        if (endpoint.docsLink() != null) {
+        if (endpoint.docsLink() != null && !(springAnnounces && endpoint.announced().hasLink())) {
             response.addHeader("Link", endpoint.docsLink());
         }
         if (routeHeader && endpoint.hasHeaderSafeRoute()) {

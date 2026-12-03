@@ -9,6 +9,6 @@ class InvalidSunsetFailureAnalyzer extends AbstractFailureAnalyzer<InvalidSunset
 
     @Override
     protected FailureAnalysis analyze(Throwable rootFailure, InvalidSunsetException cause) {
-        return new FailureAnalysis(cause.getMessage(), "Correct the listed @Sunset values.", cause);
+        return new FailureAnalysis(cause.getMessage(), "Correct the listed values.", cause);
     }
 }

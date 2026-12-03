@@ -1,2 +1,3 @@
 io.github.kairostools.sunset4j.starter.Sunset4jAutoConfiguration
 io.github.kairostools.sunset4j.starter.Sunset4jActuatorAutoConfiguration
+io.github.kairostools.sunset4j.starter.Sunset4jApiVersionAutoConfiguration

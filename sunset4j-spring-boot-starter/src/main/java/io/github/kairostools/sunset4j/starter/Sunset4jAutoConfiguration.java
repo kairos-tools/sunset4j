@@ -33,8 +33,9 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMappi
 public class Sunset4jAutoConfiguration {
 
     @Bean
-    SunsetRegistry sunset4jRegistry(ObjectProvider<RequestMappingInfoHandlerMapping> handlerMappings) {
-        return new SunsetRegistry(handlerMappings);
+    SunsetRegistry sunset4jRegistry(ObjectProvider<RequestMappingInfoHandlerMapping> handlerMappings,
+            ObjectProvider<ApiVersions.Factory> apiVersions, Sunset4jProperties properties) {
+        return new SunsetRegistry(handlerMappings, apiVersions, properties.endpoints());
     }
 
     @Bean

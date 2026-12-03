@@ -19,6 +19,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param enforcement whether calls may be refused
  * @param brownout failing some calls on purpose before the sunset date
  * @param summary the summary logged at startup and once a day
+ * @param endpoints sunsets of endpoints that cannot be annotated; the first matching entry wins, also over the annotation
+ * @param apiVersions API versions deprecated in Spring Framework 7's own configuration
  * @param callerId how callers are identified
  * @param sinks where usage is sent
  */
@@ -33,6 +35,8 @@ public record Sunset4jProperties(
         @DefaultValue Enforcement enforcement,
         @DefaultValue Brownout brownout,
         @DefaultValue Summary summary,
+        @DefaultValue List<Endpoint> endpoints,
+        @DefaultValue ApiVersioning apiVersions,
         @DefaultValue CallerIdentity callerId,
         @DefaultValue Sinks sinks) {
 
@@ -84,6 +88,29 @@ public record Sunset4jProperties(
      * @param nudgeBeforeBrownout how long before the first brownout step an endpoint starts to appear in it
      */
     public record Summary(@DefaultValue("true") boolean enabled, @DefaultValue("30d") Duration nudgeBeforeBrownout) {
+    }
+
+    /**
+     * The sunset of endpoints that cannot be annotated.
+     *
+     * @param method HTTP method; all methods if left out
+     * @param path path pattern as declared in the mapping, where variable names do not matter; {@code *} and
+     *     {@code **} cover several mappings
+     * @param date first day the endpoint is gone, as yyyy-MM-dd
+     * @param deprecatedSince day it was deprecated, as yyyy-MM-dd
+     * @param replacement path or absolute URL of the replacement
+     * @param docs absolute URL of the migration guide
+     */
+    public record Endpoint(
+            String method, String path, String date, String deprecatedSince, String replacement, String docs) {
+    }
+
+    /**
+     * API versions deprecated in Spring Framework 7's own configuration.
+     *
+     * @param enabled whether endpoints of such versions are tracked and retired
+     */
+    public record ApiVersioning(@DefaultValue("true") boolean enabled) {
     }
 
     /**

@@ -29,7 +29,7 @@ class ConfigurationTest {
         assertThatThrownBy(() -> TestApp.start(new Class<?>[] {TestApp.Config.class, Invalid.class}))
                 .hasMessageContaining("Invalid#reversed[0 args]: sunset date 2026-01-01 is before deprecation date 2026-02-01")
                 .hasMessageContaining("Invalid#unparseable[0 args]: sunset date '01/03/2027' is not a valid yyyy-MM-dd date");
-        assertThat(output).contains("APPLICATION FAILED TO START").contains("Correct the listed @Sunset values.");
+        assertThat(output).contains("APPLICATION FAILED TO START").contains("Correct the listed values.");
     }
 
     @Test

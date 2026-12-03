@@ -9,7 +9,7 @@ their own logs.
 It needs Java 17+ and Spring Boot 3.2+ or 4, with Spring MVC on the provider side. No database or metrics system is
 required.
 
-> **Status: 0.2.0-SNAPSHOT.** Not on Maven Central yet. Run `./gradlew publishToMavenLocal` and add `mavenLocal()` to
+> **Status: 0.3.0-SNAPSHOT.** Not on Maven Central yet. Run `./gradlew publishToMavenLocal` and add `mavenLocal()` to
 > your repositories to try it.
 
 ## Quick start
@@ -17,7 +17,7 @@ required.
 ### Provider: mark the endpoint
 
 ```groovy
-implementation 'io.github.kairos-tools:sunset4j-spring-boot-starter:0.2.0-SNAPSHOT'
+implementation 'io.github.kairos-tools:sunset4j-spring-boot-starter:0.3.0-SNAPSHOT'
 ```
 
 ```java
@@ -46,7 +46,7 @@ the annotation. To keep serving and only log a warning, set `sunset4j.after-suns
 ### Consumer: add the client module
 
 ```groovy
-implementation 'io.github.kairos-tools:sunset4j-client:0.2.0-SNAPSHOT'
+implementation 'io.github.kairos-tools:sunset4j-client:0.3.0-SNAPSHOT'
 ```
 
 ```
@@ -79,6 +79,57 @@ curl localhost:8080/actuator/deprecations
 ```bash
 ./gradlew :samples:provider:bootRun --args='--sunset4j.brownout.dry-run=false'
 ```
+
+## Other ways to declare a sunset
+
+### In configuration
+
+For endpoints you cannot annotate, or to move a date without a release:
+
+```yaml
+sunset4j:
+  endpoints:
+    - method: GET                  # all methods if left out
+      path: /v1/orders/{id}
+      date: 2027-03-01
+      deprecated-since: 2026-12-01
+      replacement: /v2/orders/{id}
+      docs: https://docs.example.com/migrate-orders
+    - path: /legacy/**
+      date: 2027-06-01
+```
+
+- `path` is compared with the path patterns of your `@RequestMapping` methods. Variable names do not matter, but `{id}`
+  only matches a variable, so `/users/{id}` leaves `/users/me` alone. `*` and `**` match anything.
+- The first matching entry wins, and it replaces `@Sunset` completely.
+- An invalid entry stops the application from starting. One that matches nothing is logged as a warning.
+- Actuator endpoints and Boot's error page are never matched.
+
+### With Spring Framework 7 API versions
+
+On Boot 4, versions you deprecate in Spring's own configuration are picked up, so the dates live in one place:
+
+```java
+@Bean
+ApiVersionDeprecationHandler deprecations() {
+    var handler = new StandardApiVersionDeprecationHandler();
+    handler.configureVersion("1.0").setSunsetDate(ZonedDateTime.parse("2027-03-01T00:00:00Z"));
+    return handler;
+}
+```
+
+Each endpoint that serves such a version gets tracking, the report, brownouts and, **after the sunset date, `410 Gone`**,
+which Spring alone does not do. To leave Spring's deprecations alone, set `sunset4j.api-versions.enabled` to `false`.
+
+- Spring writes its headers as before. Sunset4j only adds what Spring has no value for. Put `@Sunset` on the method as
+  well to add a `replacement`. If the dates differ, Spring's are used and a warning is logged.
+- The version becomes part of the route: `GET /users/{id} (version 1.0.0)`.
+- If the sunset is not at midnight UTC, calls are refused from the next midnight UTC, never before the announced time.
+- A version without a sunset date is not tracked.
+- Found are versions used in mappings, in `spring.mvc.apiversion.supported` and the default version. Versions added only
+  with `addSupportedVersions` in code are not.
+- If you limit a deprecation with `setRequestPredicate`, it can look at the method and path. Deprecations that depend on
+  anything else, such as a header, may not be found.
 
 ## Who still calls?
 
@@ -200,6 +251,8 @@ curl -X POST localhost:8080/actuator/sunsetenforcement -H 'Content-Type: applica
 | `sunset4j.brownout.allowlist` | empty | Callers and path patterns that are never browned out |
 | `sunset4j.summary.enabled` | `true` | Log the summary at startup and once a day |
 | `sunset4j.summary.nudge-before-brownout` | `30d` | How long before the first brownout step an endpoint appears in it |
+| `sunset4j.endpoints` | empty | Sunsets of endpoints without the annotation |
+| `sunset4j.api-versions.enabled` | `true` | Track and retire API versions that Spring Framework 7 deprecates |
 | `sunset4j.route-header` | `true` | Send `Sunset4j-Route`, which lets clients warn per endpoint instead of per URL |
 | `sunset4j.caller-id.sources` | `oauth-client-id, header:X-Client-Id, mtls, user-agent` | Where to look for the caller |
 | `sunset4j.caller-id.oauth-claims` | `client_id, azp, cid` | Claims holding the client ID |
@@ -218,7 +271,7 @@ curl -X POST localhost:8080/actuator/sunsetenforcement -H 'Content-Type: applica
 
 - An invalid `@Sunset`, such as a sunset date before the deprecation date, stops the application from starting.
 - A failure inside Sunset4j never fails a request. It is logged and counted as `internalErrors` in the report.
-- `@Sunset` on a method replaces the one on its class completely.
+- `@Sunset` on a method replaces the one on its class completely. An entry in `sunset4j.endpoints` replaces both.
 - Calls rejected by Spring Security never reach Sunset4j, so they are neither announced nor counted.
 - The client module sees `RestClient`, `RestTemplate` and `WebClient` beans and whatever is built from Boot's builder
   beans. For clients you create by hand, add `DeprecationInterceptor` or `DeprecationExchangeFilter`.

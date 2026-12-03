@@ -1,9 +1,16 @@
 description = 'Sunset4j for Spring MVC providers.'
 
 sourceSets {
+    // Uses classes that only exist in Spring Framework 7. Goes into the same jar and stays unused on version 6.
+    spring7 {
+        compileClasspath += sourceSets.main.output
+    }
+    if (bootVersion.startsWith('4.')) {
+        test.java.srcDir 'src/testSpring7/java'
+    }
     jmh {
         compileClasspath += sourceSets.main.output + sourceSets.test.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.test.runtimeClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.spring7.output + sourceSets.test.runtimeClasspath
     }
 }
 
@@ -25,6 +32,14 @@ dependencies {
     annotationProcessor platform("org.springframework.boot:spring-boot-dependencies:${bootBaseline}")
     annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
 
+    spring7CompileOnly platform('org.springframework.boot:spring-boot-dependencies:4.0.0')
+    spring7CompileOnly project(':sunset4j-core')
+    spring7CompileOnly 'org.springframework:spring-webmvc'
+    spring7CompileOnly 'org.springframework.boot:spring-boot-autoconfigure'
+    spring7CompileOnly 'jakarta.servlet:jakarta.servlet-api'
+    spring7CompileOnly 'org.slf4j:slf4j-api'
+    testRuntimeOnly sourceSets.spring7.output
+
     testImplementation 'org.springframework.boot:spring-boot-starter-web'
     testImplementation 'org.springframework.boot:spring-boot-starter-actuator'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
@@ -36,6 +51,9 @@ dependencies {
     jmhImplementation 'org.openjdk.jmh:jmh-core:1.37'
     jmhAnnotationProcessor 'org.openjdk.jmh:jmh-generator-annprocess:1.37'
 }
+
+tasks.named('jar') { from sourceSets.spring7.output }
+tasks.named('sourcesJar') { from sourceSets.spring7.allSource }
 
 tasks.register('jmh', JavaExec) {
     group = 'verification'
