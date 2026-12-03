@@ -27,3 +27,5 @@ New here? Start with the [quick start](../README.md#quick-start). These pages de
 | --- | --- |
 | [Settings](settings.md) | Every property and its default |
 | [Dashboard, alerts and queries](../observability/README.md) | Who calls across all instances, and is it safe to remove? |
+| [Changelog](../CHANGELOG.md) | What is in each version? |
+| [Releasing](releasing.md) | For maintainers: how does a version get to Maven Central? |

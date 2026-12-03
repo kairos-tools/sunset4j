@@ -4,7 +4,7 @@ Tells a consumer, in its own logs, that it calls something deprecated. It works 
 `Deprecation` or `Sunset`**, not only Sunset4j.
 
 ```groovy
-implementation 'io.github.kairos-tools:sunset4j-client:0.3.0-SNAPSHOT'
+implementation 'io.github.kairos-tools:sunset4j-client:0.3.0-RC1'
 ```
 
 ```
@@ -23,6 +23,10 @@ RestClient usersClient(RestClient.Builder builder) {
     return builder.baseUrl("https://users.internal").build();
 }
 ```
+
+**On Spring Boot 4,** the builder beans come from their own starters: add `spring-boot-starter-restclient` for
+`RestClient` and `RestTemplate`, or `spring-boot-starter-webclient` for `WebClient`. Without them, the example above
+fails at startup because there is no `RestClient.Builder` bean.
 
 For clients you create by hand, add the interceptor or filter yourself. Both are beans:
 

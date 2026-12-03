@@ -1,0 +1,88 @@
+name: Release
+
+# Run by hand on main, with the version to release. See docs/releasing.md.
+# Nothing reaches Maven Central until someone presses "Publish" in the Central Portal.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 0.3.0-RC1 or 0.3.0
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # The check below needs all tags
+      - name: Check the release
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases are made from main only, not from $GITHUB_REF."
+            exit 1
+          fi
+          if ! [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-RC[1-9][0-9]*)?$ ]]; then
+            echo "::error::This is not a release version. Use one like 0.3.0-RC1 or 0.3.0, without a leading v."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            echo "::error::The tag v$VERSION exists already. A published version cannot be released again."
+            exit 1
+          fi
+          missing=""
+          for name in MAVEN_CENTRAL_USERNAME MAVEN_CENTRAL_PASSWORD SIGNING_KEY SIGNING_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. See docs/releasing.md."
+            exit 1
+          fi
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            17
+      - uses: gradle/actions/setup-gradle@v5
+      - run: ./gradlew build -Pversion="$VERSION"
+      - name: Sign and upload
+        run: ./gradlew publishToMavenCentral -Pversion="$VERSION" --no-configuration-cache
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+      - name: Create the tag and a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+          prerelease=""
+          case "$VERSION" in *-RC*) prerelease="--prerelease" ;; esac
+          gh release create "v$VERSION" --draft $prerelease --verify-tag \
+            --title "Sunset4j $VERSION" \
+            --notes "See the [changelog](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/CHANGELOG.md)."
+      - name: Say what is left to do
+        run: |
+          {
+            echo "### Sunset4j $VERSION is uploaded, but not published"
+            echo "1. Check the [deployment](https://central.sonatype.com/publishing/deployments) and press **Publish**."
+            echo "2. Once it is on Maven Central, try it in a new project."
+            echo "3. Publish the draft GitHub release."
+          } >> "$GITHUB_STEP_SUMMARY"

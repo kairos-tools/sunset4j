@@ -1,5 +1,6 @@
 plugins {
     id 'org.springframework.boot' version '3.5.16' apply false
+    id 'com.vanniktech.maven.publish' version '0.37.0' apply false
 }
 
 def published = ['sunset4j-core', 'sunset4j-spring-boot-starter', 'sunset4j-client']
@@ -39,11 +40,10 @@ subprojects {
 configure(subprojects.findAll { it.name in published }) {
     apply plugin: 'java-library'
     apply plugin: 'jacoco'
-    apply plugin: 'maven-publish'
+    apply plugin: 'com.vanniktech.maven.publish'
 
     java {
         withSourcesJar()
-        withJavadocJar()
     }
 
     tasks.withType(Javadoc).configureEach {
@@ -70,20 +70,34 @@ configure(subprojects.findAll { it.name in published }) {
 
     tasks.named('check') { dependsOn jacocoTestCoverageVerification }
 
-    publishing {
-        publications {
-            maven(MavenPublication) {
-                from components.java
-                pom {
-                    name = project.name
-                    description = 'Retire Spring Boot API endpoints without breaking their callers.'
-                    licenses {
-                        license {
-                            name = 'Apache License, Version 2.0'
-                            url = 'https://www.apache.org/licenses/LICENSE-2.0'
-                        }
-                    }
+    mavenPublishing {
+        publishToMavenCentral()
+        // Maven Central wants signatures. Without a key, publishToMavenLocal still works.
+        if (providers.gradleProperty('signingInMemoryKey').present) {
+            signAllPublications()
+        }
+        pom {
+            name = project.name
+            description = provider { project.description }
+            inceptionYear = '2026'
+            url = 'https://github.com/kairos-tools/sunset4j'
+            licenses {
+                license {
+                    name = 'Apache License, Version 2.0'
+                    url = 'https://www.apache.org/licenses/LICENSE-2.0'
                 }
+            }
+            developers {
+                developer {
+                    id = 'itsmykairos'
+                    name = 'itsmykairos'
+                    url = 'https://github.com/itsmykairos'
+                }
+            }
+            scm {
+                url = 'https://github.com/kairos-tools/sunset4j'
+                connection = 'scm:git:https://github.com/kairos-tools/sunset4j.git'
+                developerConnection = 'scm:git:ssh://git@github.com/kairos-tools/sunset4j.git'
             }
         }
     }

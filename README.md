@@ -9,15 +9,23 @@ in their own logs.
 It needs Java 17+ and Spring Boot 3.2+ or 4, with Spring MVC on the provider side. No database or metrics system is
 required.
 
-> **Status: 0.3.0-SNAPSHOT.** Not on Maven Central yet. Run `./gradlew publishToMavenLocal` and add `mavenLocal()` to
-> your repositories to try it.
+> **Status: 0.3.0-RC1**, a release candidate on Maven Central. Until 1.0, settings and classes may change between minor
+> versions. The [changelog](CHANGELOG.md) lists such changes.
 
 ## Quick start
 
 ### Provider: mark the endpoint
 
 ```groovy
-implementation 'io.github.kairos-tools:sunset4j-spring-boot-starter:0.3.0-SNAPSHOT'
+implementation 'io.github.kairos-tools:sunset4j-spring-boot-starter:0.3.0-RC1'
+```
+
+```xml
+<dependency>
+  <groupId>io.github.kairos-tools</groupId>
+  <artifactId>sunset4j-spring-boot-starter</artifactId>
+  <version>0.3.0-RC1</version>
+</dependency>
 ```
 
 ```java
@@ -46,8 +54,10 @@ the annotation. To keep serving and only log a warning, set `sunset4j.after-suns
 ### Consumer: add the client module
 
 ```groovy
-implementation 'io.github.kairos-tools:sunset4j-client:0.3.0-SNAPSHOT'
+implementation 'io.github.kairos-tools:sunset4j-client:0.3.0-RC1'
 ```
+
+With Maven, use the artifact `sunset4j-client`.
 
 ```
 WARN sunset4j : GET https://users.internal/v1/users/42 is deprecated and sunsets on 2027-03-01 (90 days). Use /v2/users/42. Guide: https://docs.example.com/migrate-users
@@ -122,6 +132,8 @@ Main code is compiled against Boot 3.2. Tests run on Boot 3.5 unless told otherw
 ```bash
 ./gradlew :sunset4j-spring-boot-starter:jmh
 ```
+
+[Releasing](docs/releasing.md) describes how a version gets to Maven Central.
 
 ## Licence
 
