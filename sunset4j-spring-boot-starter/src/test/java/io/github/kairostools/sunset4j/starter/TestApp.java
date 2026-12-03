@@ -108,6 +108,12 @@ class TestApp implements AutoCloseable {
             return path;
         }
 
+        @GetMapping("/v1/pages/{*path}")
+        @Sunset(date = "2027-03-01", replacement = "/v2/pages/{*path}")
+        String pages(@PathVariable String path) {
+            return path;
+        }
+
         @GetMapping("/v1/async")
         @Sunset(date = "2027-03-01")
         Callable<String> async() {

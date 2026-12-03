@@ -2,6 +2,7 @@ package io.github.kairostools.sunset4j.starter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.kairostools.sunset4j.core.SunsetPolicy;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -14,9 +15,12 @@ import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import jakarta.servlet.Filter;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
@@ -51,6 +55,24 @@ class TelemetryTest {
             assertThat(meters.get("sunset4j.endpoint.sunset.time").tags("method", "*", "http.route", "/legacy/any")
                     .timeGauge()).isNotNull();
         }
+    }
+
+    @Test
+    void publishesTheEarliestDateOfARoute() {
+        RetiringEndpoint early = retiring("2027-03-01");
+        RetiringEndpoint late = retiring("2027-04-01");
+        for (List<RetiringEndpoint> endpoints : List.of(List.of(early, late), List.of(late, early))) {
+            MeterRegistry meters = new SimpleMeterRegistry();
+            StaticListableBeanFactory beans = new StaticListableBeanFactory(Map.of("meters", meters));
+            new MetricsUsageSink(beans.getBeanProvider(MeterRegistry.class)).publishDates(endpoints);
+            assertThat(meters.get("sunset4j.endpoint.sunset.time").timeGauge().value())
+                    .isEqualTo(Instant.parse("2027-03-01T00:00:00Z").getEpochSecond());
+        }
+    }
+
+    private static RetiringEndpoint retiring(String date) {
+        return new RetiringEndpoint(
+                "GET", "/split", null, SunsetPolicy.parse(date, null, null, null), RetiringEndpoint.Scope.HANDLER);
     }
 
     @Test

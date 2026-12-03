@@ -2,6 +2,7 @@ package io.github.kairostools.sunset4j.starter;
 
 import io.github.kairostools.sunset4j.Sunset;
 import io.github.kairostools.sunset4j.core.InvalidSunsetException;
+import io.github.kairostools.sunset4j.core.SunsetEndpoint;
 import io.github.kairostools.sunset4j.core.SunsetPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import java.lang.reflect.Method;
@@ -9,11 +10,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -54,6 +58,7 @@ class SunsetRegistry implements SmartInitializingSingleton {
         Set<String> problems = new TreeSet<>();
         ConfiguredSunsets configured = new ConfiguredSunsets(configuration, problems);
         Map<Handler, List<RetiringEndpoint>> found = new HashMap<>();
+        Map<String, Map<Handler, String>> configuredHandlers = new TreeMap<>();
         handlerMappings.orderedStream().forEach(mapping -> {
             ApiVersions versions = apiVersions.stream().map(f -> f.create(mapping)).filter(Objects::nonNull)
                     .findFirst().orElse(null);
@@ -65,6 +70,13 @@ class SunsetRegistry implements SmartInitializingSingleton {
                     for (String method : methods(info)) {
                         List<ConfiguredSunsets.Entry> entries =
                                 configurable ? configured.find(method, pattern) : List.of();
+                        for (ConfiguredSunsets.Entry entry : entries) {
+                            String retired = entry.method() == null ? method : entry.method();
+                            String route = retired + " " + ConfiguredSunsets.withoutNames(pattern);
+                            configuredHandlers.computeIfAbsent(route, r -> new HashMap<>())
+                                    .put(Handler.of(handler), (method == null ? "*" : method) + " " + pattern + " ("
+                                            + handler.getShortLogMessage() + ")");
+                        }
                         addEndpoints(retiring, new Route(versions, info, handler, method, pattern), entries, annotated,
                                 problems);
                     }
@@ -78,11 +90,23 @@ class SunsetRegistry implements SmartInitializingSingleton {
             throw new InvalidSunsetException("Invalid sunset: " + String.join("; ", problems));
         }
         byHandler = Map.copyOf(found);
-        endpoints = found.values().stream().flatMap(Collection::stream)
-                .sorted(Comparator.comparing(e -> e.endpoint().route())).toList();
+        // Handlers with the same route and policy share one count, so they are one endpoint to whoever reads the report.
+        Map<SunsetEndpoint, RetiringEndpoint> distinct = new LinkedHashMap<>();
+        found.values().stream().flatMap(Collection::stream)
+                .sorted(Comparator.comparing(e -> e.endpoint().route()))
+                .forEach(endpoint -> distinct.putIfAbsent(endpoint.endpoint(), endpoint));
+        endpoints = List.copyOf(distinct.values());
         for (String name : configured.unused()) {
             log.warn("{} matches no endpoint of this application.", name);
         }
+        // They differ in something an entry cannot tell apart, such as the version or media type.
+        configuredHandlers.values().forEach(handlers -> {
+            if (handlers.size() > 1) {
+                log.warn("sunset4j.endpoints retires {} handlers of one route: {}. If only some of them should go, put "
+                        + "@Sunset on those instead.", handlers.size(),
+                        handlers.values().stream().sorted().collect(Collectors.joining(", ")));
+            }
+        });
         for (RetiringEndpoint endpoint : endpoints) {
             Set<String> missing = endpoint.unfillableVariables();
             if (!missing.isEmpty()) {

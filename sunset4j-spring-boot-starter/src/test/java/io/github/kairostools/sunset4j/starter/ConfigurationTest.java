@@ -19,6 +19,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -71,6 +72,17 @@ class ConfigurationTest {
             var headers = app.get("/shop/api/v1/users/42").headers();
             assertThat(headers.firstValue("Link")).contains("</shop/api/v2/users/42>; rel=\"successor-version\"");
             assertThat(headers.firstValue("Sunset4j-Route")).isEmpty();
+        }
+    }
+
+    @Test
+    void neverLetsACallerPointTheReplacementAtAnotherHost() {
+        try (TestApp app = TestApp.start("sunset4j.endpoints[0].path=/v1/files/{*path}", "sunset4j.endpoints[0].date=2027-03-01",
+                "sunset4j.endpoints[0].replacement=/{*path}")) {
+            for (String path : List.of("/a/b", "//a/b", "///a/b")) {
+                assertThat(app.get("/v1/files" + path).headers().firstValue("Link")).as(path)
+                        .contains("</a/b>; rel=\"successor-version\"");
+            }
         }
     }
 
@@ -136,6 +148,64 @@ class ConfigurationTest {
                 .hasStackTraceContaining("sunset4j.sinks.logging.interval must be at least 1ms");
     }
 
+    @Test
+    void warnsIfAnEntryRetiresSeveralHandlersOfOneRoute(CapturedOutput output) {
+        Class<?>[] sources = {TestApp.Config.class, Accounts.class};
+        try (TestApp app = TestApp.start(sources, "sunset4j.endpoints[0].path=/acc/{id}", "sunset4j.endpoints[0].date=2027-03-01")) {
+            String name = Accounts.class.getName();
+            assertThat(output).contains("sunset4j.endpoints retires 2 handlers of one route: GET /acc/{id} ("
+                    + name + "#v1[0 args]), GET /acc/{id} (" + name + "#v2[0 args]).");
+        }
+    }
+
+    @Test
+    void recognisesOneRouteByOtherVariableNamesAndMethods(CapturedOutput output) {
+        Class<?>[] sources = {TestApp.Config.class, Accounts.class};
+        try (TestApp app = TestApp.start(sources, "sunset4j.endpoints[0].path=/named/{id}", "sunset4j.endpoints[0].date=2027-03-01",
+                "sunset4j.endpoints[1].path=/mixed", "sunset4j.endpoints[1].method=GET", "sunset4j.endpoints[1].date=2027-03-01")) {
+            String name = Accounts.class.getName();
+            assertThat(output)
+                    .contains("2 handlers of one route: GET /named/{accountId} (" + name + "#named2[0 args]), GET /named/{id} (" + name
+                            + "#named1[0 args]).")
+                    .contains("2 handlers of one route: * /mixed (" + name + "#mixed2[0 args]), GET /mixed (" + name + "#mixed1[0 args]).");
+        }
+    }
+
+    @Test
+    void doesNotWarnIfHandlersOfAnEntryHaveDifferentRoutes(CapturedOutput output) {
+        try (TestApp app = TestApp.start("sunset4j.endpoints[0].path=/legacy/**", "sunset4j.endpoints[0].date=2027-03-01")) {
+            assertThat(output).contains("Sunset4j is tracking").doesNotContain("handlers of");
+        }
+    }
+
+    @Test
+    void listsHandlersWithTheSameRouteAndDatesOnce(CapturedOutput output) {
+        Class<?>[] sources = {TestApp.Config.class, Accounts.class};
+        try (TestApp app = TestApp.start(sources, "sunset4j.endpoints[0].path=/acc/{id}", "sunset4j.endpoints[0].date=2027-01-15")) {
+            app.get("/acc/1", "Accept", "application/vnd.acc.v1+json", "X-Client-Id", "billing-svc");
+            app.get("/acc/1", "Accept", "application/vnd.acc.v2+json", "X-Client-Id", "billing-svc");
+            assertThat(app.get("/actuator/deprecations").body())
+                    .containsOnlyOnce("\"endpoint\":\"GET /acc/{id}\"").contains("\"id\":\"billing-svc\",\"calls\":2");
+            assertThat(output).containsOnlyOnce("GET /acc/{id} sunsets on 2027-01-15");
+        }
+    }
+
+    @Test
+    void listsHandlersWithTheSameRouteButOtherDatesSeparately() {
+        try (TestApp app = TestApp.start(new Class<?>[] {TestApp.Config.class, Accounts.class})) {
+            assertThat(app.get("/actuator/deprecations").body().split("\"endpoint\":\"GET /split\"", -1)).hasSize(3);
+        }
+    }
+
+    @Test
+    void anAnnotationRetiresOnlyItsOwnHandlerOfARoute() {
+        try (TestApp app = TestApp.start(new Class<?>[] {TestApp.Config.class, Accounts.class})) {
+            app.clock().now = Instant.parse("2027-04-01T00:00:00Z");
+            assertThat(app.get("/annotated/1", "Accept", "application/vnd.acc.v1+json").statusCode()).isEqualTo(410);
+            assertThat(app.get("/annotated/1", "Accept", "application/vnd.acc.v2+json").statusCode()).isEqualTo(200);
+        }
+    }
+
     static void eventually(Runnable assertion) {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (true) {
@@ -152,6 +222,63 @@ class ConfigurationTest {
                     throw new IllegalStateException(interrupted);
                 }
             }
+        }
+    }
+
+    @RestController
+    static class Accounts {
+
+        @GetMapping(path = "/acc/{id}", produces = "application/vnd.acc.v1+json")
+        String v1() {
+            return "{}";
+        }
+
+        @GetMapping(path = "/acc/{id}", produces = "application/vnd.acc.v2+json")
+        String v2() {
+            return "{}";
+        }
+
+        @GetMapping(path = "/annotated/{id}", produces = "application/vnd.acc.v1+json")
+        @Sunset(date = "2027-03-01")
+        String annotatedV1() {
+            return "{}";
+        }
+
+        @GetMapping(path = "/annotated/{id}", produces = "application/vnd.acc.v2+json")
+        String annotatedV2() {
+            return "{}";
+        }
+
+        @GetMapping(path = "/named/{id}", produces = "application/vnd.acc.v1+json")
+        String named1() {
+            return "{}";
+        }
+
+        @GetMapping(path = "/named/{accountId}", produces = "application/vnd.acc.v2+json")
+        String named2() {
+            return "{}";
+        }
+
+        @GetMapping(path = "/mixed", produces = "application/vnd.acc.v1+json")
+        String mixed1() {
+            return "{}";
+        }
+
+        @RequestMapping(path = "/mixed", produces = "application/vnd.acc.v2+json")
+        String mixed2() {
+            return "{}";
+        }
+
+        @GetMapping(path = "/split", params = "a")
+        @Sunset(date = "2027-03-01")
+        String splitA() {
+            return "a";
+        }
+
+        @GetMapping(path = "/split", params = "b")
+        @Sunset(date = "2027-04-01")
+        String splitB() {
+            return "b";
         }
     }
 

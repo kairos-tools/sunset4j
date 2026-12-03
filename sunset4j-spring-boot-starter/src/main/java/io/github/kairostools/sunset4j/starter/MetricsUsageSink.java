@@ -7,7 +7,10 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.TimeGauge;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -34,12 +37,17 @@ final class MetricsUsageSink implements UsageSink {
 
     /**
      * Publishes the sunset date of every deprecated endpoint. Without this, an endpoint nobody calls and a service
-     * nobody monitors would look the same.
+     * nobody monitors would look the same. Handlers of one route may have different dates, but there is one gauge for
+     * them, which shows the earliest.
      */
-    void publishDates(Iterable<RetiringEndpoint> endpoints) {
+    void publishDates(Collection<RetiringEndpoint> endpoints) {
+        Map<String, SunsetEndpoint> earliest = new LinkedHashMap<>();
+        for (RetiringEndpoint retiring : endpoints) {
+            earliest.merge(retiring.endpoint().route(), retiring.endpoint(),
+                    (a, b) -> b.policy().sunset().isBefore(a.policy().sunset()) ? b : a);
+        }
         registry.ifUnique(meters -> {
-            for (RetiringEndpoint retiring : endpoints) {
-                SunsetEndpoint endpoint = retiring.endpoint();
+            for (SunsetEndpoint endpoint : earliest.values()) {
                 TimeGauge.builder("sunset4j.endpoint.sunset.time", endpoint, TimeUnit.SECONDS,
                                 e -> e.policy().sunsetInstant().getEpochSecond())
                         .description("Sunset date of a deprecated endpoint, in seconds since the epoch")

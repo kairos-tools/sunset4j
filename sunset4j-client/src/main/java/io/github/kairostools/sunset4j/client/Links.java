@@ -8,7 +8,9 @@ import java.util.regex.Pattern;
 /** Finds targets in a {@code Link} header (RFC 8288). */
 final class Links {
 
-    private static final Pattern LINK = Pattern.compile("<([^>]*)>((?:\\s*;\\s*[^\\s=;,]+(?:\\s*=\\s*(?:\"[^\"]*\"|[^\\s\";,]+))?)*)");
+    // The parameters are matched possessively (*+), because Java otherwise needs more stack for each of them.
+    // A target may not contain "<", so that a header full of them is not searched to its end from each one.
+    private static final Pattern LINK = Pattern.compile("<([^<>]*)>((?:\\s*;\\s*[^\\s=;,]+(?:\\s*=\\s*(?:\"[^\"]*\"|[^\\s\";,]+))?)*+)");
     private static final Pattern REL = Pattern.compile(";\\s*rel\\s*=\\s*(?:\"([^\"]*)\"|([^\\s\";,]+))", Pattern.CASE_INSENSITIVE);
 
     private Links() {

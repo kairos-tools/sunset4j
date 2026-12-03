@@ -51,7 +51,7 @@ All of them are optional. Durations are written like `30d`, `1h` or `10s`.
 | --- | --- | --- |
 | `sunset4j.brownout.enabled` | `false` | Plan brownouts |
 | `sunset4j.brownout.dry-run` | `true` | Only log and count what would be refused |
-| `sunset4j.brownout.schedule` | `30d: 0.01, 14d: 0.05, 7d: 0.25` | Time before the date, and share of time refused from then on. Shares may not fall |
+| `sunset4j.brownout.schedule` | `30d: 0.01, 14d: 0.05, 7d: 0.25` | Time before the date, and share of time refused from then on. Shares must be between 0 and 1 and may not fall |
 | `sunset4j.brownout.window` | `5m` | How long a caller is refused at a time. Must be the same on all instances |
 | `sunset4j.brownout.allowlist` | empty | Callers and path patterns that are never browned out |
 

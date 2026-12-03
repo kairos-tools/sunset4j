@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.util.StringUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.util.UriUtils;
 
@@ -120,6 +121,11 @@ final class RetiringEndpoint {
             String value = variables.get(matcher.group(2));
             if (value == null) {
                 return null;
+            }
+            if (!matcher.group(1).isEmpty() && template.startsWith("/", matcher.start() - 1)) {
+                // The value of {*name} brings its own slash, so "/new/{*name}" would end up with two. A caller can send
+                // more of them, and "/{*name}" must not become "//evil.example", which is another host.
+                value = StringUtils.trimLeadingCharacter(value, '/');
             }
             String encoded = matcher.group(1).isEmpty()
                     ? UriUtils.encode(value, StandardCharsets.UTF_8)

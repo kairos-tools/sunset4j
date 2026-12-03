@@ -7,7 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
-import javax.naming.InvalidNameException;
+import javax.naming.NamingException;
+import javax.naming.directory.Attribute;
 import javax.naming.ldap.LdapName;
 import javax.naming.ldap.Rdn;
 import org.springframework.security.core.Authentication;
@@ -61,12 +62,15 @@ final class ConfiguredCallerResolver implements CallerResolver {
             return Optional.empty();
         }
         try {
-            for (Rdn rdn : new LdapName(chain[0].getSubjectX500Principal().getName()).getRdns()) {
-                if (rdn.getType().equalsIgnoreCase("CN")) {
-                    return CallerId.clean(rdn.getValue().toString());
+            // The list starts with the least specific part, such as the country or domain.
+            List<Rdn> parts = new LdapName(chain[0].getSubjectX500Principal().getName()).getRdns();
+            for (int i = parts.size() - 1; i >= 0; i--) {
+                Attribute name = parts.get(i).toAttributes().get("CN");
+                if (name != null) {
+                    return name.get() instanceof String value ? CallerId.clean(value) : Optional.empty();
                 }
             }
-        } catch (InvalidNameException e) {
+        } catch (NamingException e) {
             // Not a name we can use; the next source may do better.
         }
         return Optional.empty();

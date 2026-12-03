@@ -57,6 +57,10 @@ class ProviderTest {
                 .contains("</v2/users/a%3Eb%20%C3%A9>; rel=\"successor-version\"");
         assertThat(app.get("/v1/files/a/b%20c").headers().firstValue("Link"))
                 .contains("</v2/files/a/b%20c>; rel=\"successor-version\"");
+        assertThat(app.get("/v1/pages/a/b%20c").headers().firstValue("Link"))
+                .contains("</v2/pages/a/b%20c>; rel=\"successor-version\"");
+        assertThat(app.get("/v1/pages").headers().firstValue("Link")).contains("</v2/pages/>; rel=\"successor-version\"");
+        assertThat(app.get("/v1/pages/").headers().firstValue("Link")).contains("</v2/pages/>; rel=\"successor-version\"");
     }
 
     @Test

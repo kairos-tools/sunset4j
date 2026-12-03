@@ -6,7 +6,7 @@ Every call is counted under a caller name. The sources are tried in order, and t
 | --- | --- | --- |
 | `oauth-client-id` | `client_id`, `azp` or `cid` claim of a token verified by Spring Security's resource server | No |
 | `header:X-Client-Id` | The header. Any header name works | Yes |
-| `mtls` | Common name of the client certificate, if your application terminates TLS itself | No, if the server verifies certificates |
+| `mtls` | Common name (`CN`) of the client certificate, the most specific one if there are several, if your application terminates TLS itself | No, if the server verifies certificates |
 | `user-agent` | `product/version`, for example `mobile-ios/4.2` | Yes |
 
 If nothing is usable, the caller is `unknown`. To change the order, or to use another header or claim:

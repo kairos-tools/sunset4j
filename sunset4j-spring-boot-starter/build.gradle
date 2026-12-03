@@ -57,7 +57,7 @@ tasks.named('sourcesJar') { from sourceSets.spring7.allSource }
 
 tasks.register('jmh', JavaExec) {
     group = 'verification'
-    description = 'Measures what Sunset4j adds to a request (NFR-1: under 50 microseconds).'
+    description = 'Measures what Sunset4j adds to a request (should stay under 50 microseconds).'
     classpath = sourceSets.jmh.runtimeClasspath
     mainClass = 'org.openjdk.jmh.Main'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }

@@ -1,6 +1,7 @@
 package io.github.kairostools.sunset4j.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.net.URI;
 import java.time.Clock;
@@ -63,6 +64,21 @@ class DeprecationWarnerTest {
                 .contains("GET http://a/4x is going away.")
                 .contains("GET http://a/5x is deprecated.")
                 .contains("GET http://a/6x is deprecated. Guide: https://g");
+    }
+
+    @Test
+    void copesWithVeryLongLinkHeaders(CapturedOutput output) {
+        inspect("http://a/b", "Deprecation", "true",
+                "Link", "</v2>" + ";a".repeat(10_000) + "; rel=\"successor-version\"",
+                "Link", "<https://g>" + "; a=\"b\"".repeat(10_000) + "; rel=deprecation");
+        assertThat(output).contains("GET http://a/b is deprecated. Use /v2. Guide: https://g");
+    }
+
+    @Test
+    void readsMalformedLinkHeadersQuickly(CapturedOutput output) {
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> inspect("http://a/b", "Deprecation", "true",
+                "Link", "</v2>; rel=\"successor-version\"", "Link", "<".repeat(100_000)));
+        assertThat(output).contains("GET http://a/b is deprecated. Use /v2.");
     }
 
     @Test

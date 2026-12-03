@@ -72,6 +72,7 @@ management:
 
 | Field | Meaning |
 | --- | --- |
+| `endpoint` | HTTP method and path, and the API version if there is one. Handlers that differ only by media type, header or parameter are listed as one, unless their dates or links differ |
 | `internalErrors` | Failures inside Sunset4j. They never fail a request |
 | `brownouts` | `off`, `dry-run`, `on`, or `paused` by the [off switch](after-sunset.md#stop-refusing-calls-in-a-hurry) |
 | `brownoutShare` | Share of time each caller is scheduled to be refused right now, from 0 to 1 |

@@ -40,7 +40,8 @@ On a class, it covers every endpoint of the controller.
 ### Replacement links
 
 `replacement` can use the path variables of the endpoint. `/v2/users/{id}` becomes `/v2/users/42` in the response, with
-the value URL-encoded. `{*path}` is filled from a variable that covers several segments.
+the value URL-encoded. `{*path}` is filled from a variable that covers several segments: for a call to `/v1/files/a/b`,
+`/v2/files/{*path}` becomes `/v2/files/a/b`.
 
 Write paths without the context path; it is added for you. If the endpoint has no variable of that name, a
 warning is logged at startup and responses do not link to the replacement.
@@ -74,6 +75,9 @@ The last four keys mean the same as in the annotation.
 - An entry with a method also applies to a mapping that accepts any method, but only for calls with that method.
 - An entry that matches nothing is logged as `sunset4j.endpoints[0] matches no endpoint of this application.` You also
   see this if earlier entries already cover everything it would match.
+- **An entry retires every handler of the path**, including newer ones that differ only by API version, media type,
+  header or parameter. A warning at startup names them. To retire only some, put `@Sunset` on those methods and make
+  sure that no entry matches the path.
 - Actuator endpoints and Boot's error page are never matched, not even by `/**`.
 
 ## With Spring Framework 7 API versions

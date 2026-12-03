@@ -82,7 +82,7 @@ final class ConfiguredSunsets {
     }
 
     /** Variables may have other names in the mapping, but {@code {id}} must not match a fixed segment like "me". */
-    private static String withoutNames(String pattern) {
+    static String withoutNames(String pattern) {
         return VARIABLE.matcher(REST_VARIABLE.matcher(pattern).replaceAll("/~rest~")).replaceAll("~variable~");
     }
 

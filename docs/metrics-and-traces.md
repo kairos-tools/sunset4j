@@ -18,7 +18,8 @@ sunset4j_deprecated_calls_total{caller="billing-svc",http_route="/v1/users/{id}"
 sunset4j_endpoint_sunset_time_seconds{http_route="/v1/users/{id}",method="GET"} 1.8038592E9
 ```
 
-- The gauge exists even if nobody calls, so "no calls" and "not monitored" can be told apart.
+- The gauge exists even if nobody calls, so "no calls" and "not monitored" can be told apart. If handlers of one route
+  have different dates, it shows the earliest.
 - `outcome` is explained in [Usage tracking](usage.md). `method` is `*` for a mapping that accepts any.
 - The counter is updated every 10 seconds (`sunset4j.sinks.metrics.interval`), not on the request path.
 - The number of `caller` values is [limited](usage.md#limits). Where callers can choose their own name, such as with

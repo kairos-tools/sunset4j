@@ -55,6 +55,24 @@ class ConfiguredCallerResolverTest {
         assertThat(resolver.resolve(request)).isEqualTo("unknown");
     }
 
+    @Test
+    void takesTheMostSpecificNameOfACertificate() {
+        presentCertificate("CN=billing,CN=Users,DC=corp,DC=example");
+        assertThat(resolver.resolve(request)).isEqualTo("billing");
+        presentCertificate("CN=billing+SERIALNUMBER=12,O=Example");
+        assertThat(resolver.resolve(request)).isEqualTo("billing");
+        presentCertificate("SERIALNUMBER=12+CN=billing,O=Example");
+        assertThat(resolver.resolve(request)).isEqualTo("billing");
+        presentCertificate("OU=Payments,CN=billing,O=Example");
+        assertThat(resolver.resolve(request)).isEqualTo("billing");
+    }
+
+    @Test
+    void doesNotFallBackToALessSpecificName() {
+        presentCertificate("CN=jane@example.com,CN=Users,DC=corp");
+        assertThat(resolver.resolve(request)).isEqualTo("unknown");
+    }
+
     private static ConfiguredCallerResolver resolver(String... sources) {
         return new ConfiguredCallerResolver(
                 new Sunset4jProperties.CallerIdentity(List.of(sources), List.of("client_id", "azp", "cid")));
