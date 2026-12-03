@@ -19,8 +19,10 @@ public class Sunset4jActuatorAutoConfiguration {
     @Bean
     @ConditionalOnAvailableEndpoint
     DeprecationsEndpoint sunset4jDeprecationsEndpoint(
-            SunsetRegistry registry, UsageCounter counter, FailureLog failures, ObjectProvider<Clock> clock) {
-        return new DeprecationsEndpoint(registry, counter, failures, Sunset4jAutoConfiguration.clock(clock));
+            SunsetRegistry registry, UsageCounter counter, Brownouts brownouts, FailureLog failures,
+            ObjectProvider<Clock> clock) {
+        return new DeprecationsEndpoint(
+                registry, counter, brownouts, failures, Sunset4jAutoConfiguration.clock(clock));
     }
 
     @Bean

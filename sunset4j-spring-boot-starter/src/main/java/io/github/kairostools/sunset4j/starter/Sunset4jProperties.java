@@ -2,6 +2,7 @@ package io.github.kairostools.sunset4j.starter;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -16,6 +17,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxCallersPerEndpoint callers counted by name for each endpoint; further ones are counted as "other"
  * @param maxCallers caller and endpoint pairs counted by name in total; further ones are counted as "other"
  * @param enforcement whether calls may be refused
+ * @param brownout failing some calls on purpose before the sunset date
+ * @param summary the summary logged at startup and once a day
  * @param callerId how callers are identified
  * @param sinks where usage is sent
  */
@@ -28,6 +31,8 @@ public record Sunset4jProperties(
         @DefaultValue("1000") int maxCallersPerEndpoint,
         @DefaultValue("10000") int maxCallers,
         @DefaultValue Enforcement enforcement,
+        @DefaultValue Brownout brownout,
+        @DefaultValue Summary summary,
         @DefaultValue CallerIdentity callerId,
         @DefaultValue Sinks sinks) {
 
@@ -48,6 +53,40 @@ public record Sunset4jProperties(
     }
 
     /**
+     * Failing some calls on purpose before the sunset date.
+     *
+     * @param enabled whether brownouts are planned at all
+     * @param dryRun whether brownouts are only logged and counted, while every call is still served
+     * @param schedule how long before the sunset date each step begins, and the share of time (0 to 1) each caller is
+     *     refused from then on; defaults to 30d: 0.01, 14d: 0.05, 7d: 0.25
+     * @param window how long one caller is refused at a time
+     * @param allowlist callers and path patterns (starting with a slash) that are never browned out
+     */
+    public record Brownout(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("true") boolean dryRun,
+            Map<Duration, Double> schedule,
+            @DefaultValue("5m") Duration window,
+            @DefaultValue List<String> allowlist) {
+
+        private static final Map<Duration, Double> DEFAULT_SCHEDULE =
+                Map.of(Duration.ofDays(30), 0.01, Duration.ofDays(14), 0.05, Duration.ofDays(7), 0.25);
+
+        public Brownout {
+            schedule = schedule == null || schedule.isEmpty() ? DEFAULT_SCHEDULE : Map.copyOf(schedule);
+        }
+    }
+
+    /**
+     * The summary logged at startup and once a day.
+     *
+     * @param enabled whether it is logged
+     * @param nudgeBeforeBrownout how long before the first brownout step an endpoint starts to appear in it
+     */
+    public record Summary(@DefaultValue("true") boolean enabled, @DefaultValue("30d") Duration nudgeBeforeBrownout) {
+    }
+
+    /**
      * How callers are identified.
      *
      * @param sources where to look, in order: {@code oauth-client-id}, {@code header:<name>}, {@code mtls},
@@ -64,8 +103,28 @@ public record Sunset4jProperties(
      *
      * @param logging the built-in log sink
      * @param custom {@code UsageSink} beans
+     * @param metrics the Micrometer counter, if Micrometer is present
+     * @param otel attributes on the current OpenTelemetry span, if its API is present
      */
-    public record Sinks(@DefaultValue Sink logging, @DefaultValue Sink custom) {
+    public record Sinks(@DefaultValue Sink logging, @DefaultValue Sink custom, @DefaultValue Metrics metrics,
+            @DefaultValue Otel otel) {
+    }
+
+    /**
+     * The metrics sink.
+     *
+     * @param enabled whether it is used
+     * @param interval how often the counters are updated
+     */
+    public record Metrics(@DefaultValue("true") boolean enabled, @DefaultValue("10s") Duration interval) {
+    }
+
+    /**
+     * The OpenTelemetry sink.
+     *
+     * @param enabled whether it is used
+     */
+    public record Otel(@DefaultValue("true") boolean enabled) {
     }
 
     /**

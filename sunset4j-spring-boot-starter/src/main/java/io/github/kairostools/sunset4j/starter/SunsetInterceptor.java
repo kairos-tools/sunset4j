@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,8 +22,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
 
 /**
- * Announces, counts and, after the sunset date, refuses calls to deprecated endpoints. Each step is guarded on its own:
- * if one fails, the others still happen and the call is served.
+ * Announces, counts and, during a brownout or after the sunset date, refuses calls to deprecated endpoints. Each step
+ * is guarded on its own: if one fails, the others still happen and the call is served.
  */
 class SunsetInterceptor implements HandlerInterceptor {
 
@@ -35,17 +36,22 @@ class SunsetInterceptor implements HandlerInterceptor {
     private final CallerResolver callers;
     private final UsageCounter counter;
     private final EnforcementSwitch enforcement;
+    private final Brownouts brownouts;
+    private final List<CallObserver> observers;
     private final FailureLog failures;
     private final Clock clock;
     private final AfterSunset afterSunset;
     private final boolean routeHeader;
 
     SunsetInterceptor(SunsetRegistry registry, CallerResolver callers, UsageCounter counter,
-            EnforcementSwitch enforcement, FailureLog failures, Clock clock, Sunset4jProperties properties) {
+            EnforcementSwitch enforcement, Brownouts brownouts, List<CallObserver> observers, FailureLog failures,
+            Clock clock, Sunset4jProperties properties) {
         this.registry = registry;
         this.callers = callers;
         this.counter = counter;
         this.enforcement = enforcement;
+        this.brownouts = brownouts;
+        this.observers = observers;
         this.failures = failures;
         this.clock = clock;
         this.afterSunset = properties.afterSunset();
@@ -77,21 +83,44 @@ class SunsetInterceptor implements HandlerInterceptor {
         } catch (RuntimeException | LinkageError e) {
             failures.add("write deprecation headers", e);
         }
-        boolean refuse = false;
+        String caller = null;
         try {
-            refuse = endpoint.policy().isPastSunset(now) && mayRefuse(endpoint, now);
+            String resolved = callers.resolve(request);
+            caller = resolved == null ? CallerId.UNKNOWN : resolved;
         } catch (RuntimeException | LinkageError e) {
-            failures.add("decide whether an endpoint is gone", e);
+            failures.add("identify a caller", e);
         }
+        Outcome outcome = Outcome.SERVED;
         try {
-            count(endpoint, request, refuse ? Outcome.GONE : Outcome.SERVED, now);
+            outcome = decide(endpoint, caller, request, now);
+        } catch (RuntimeException | LinkageError e) {
+            failures.add("decide whether to refuse a call", e);
+        }
+        String name = caller == null ? CallerId.UNKNOWN : caller;
+        try {
+            counter.record(endpoint.endpoint(), name, outcome, now);
         } catch (RuntimeException | LinkageError e) {
             failures.add("count a call", e);
         }
-        if (refuse) {
-            writeGone(endpoint, replacement, response);
+        for (CallObserver observer : observers) {
+            try {
+                observer.onCall(endpoint.endpoint(), name, outcome);
+            } catch (RuntimeException | LinkageError e) {
+                failures.add("report a call to " + observer.getClass().getName(), e);
+            }
         }
-        return !refuse;
+        if (outcome.isRefused()) {
+            writeRefusal(endpoint, outcome, replacement, response);
+        }
+        return !outcome.isRefused();
+    }
+
+    /** @param caller null if the caller could not be worked out, in which case it might be on the allowlist */
+    private Outcome decide(RetiringEndpoint endpoint, String caller, HttpServletRequest request, Instant now) {
+        if (endpoint.policy().isPastSunset(now)) {
+            return mayRefuse(endpoint, now) ? Outcome.GONE : Outcome.SERVED;
+        }
+        return caller == null ? Outcome.SERVED : brownouts.decide(endpoint, caller, request, now);
     }
 
     private boolean mayRefuse(RetiringEndpoint endpoint, Instant now) {
@@ -103,16 +132,6 @@ class SunsetInterceptor implements HandlerInterceptor {
                     endpoint.endpoint().route(), endpoint.policy().sunset());
         }
         return false;
-    }
-
-    private void count(RetiringEndpoint endpoint, HttpServletRequest request, Outcome outcome, Instant now) {
-        String caller = null;
-        try {
-            caller = callers.resolve(request);
-        } catch (RuntimeException | LinkageError e) {
-            failures.add("identify a caller", e);
-        }
-        counter.record(endpoint.endpoint(), caller == null ? CallerId.UNKNOWN : caller, outcome, now);
     }
 
     private void writeHeaders(RetiringEndpoint endpoint, String replacement, HttpServletResponse response) {
@@ -131,15 +150,18 @@ class SunsetInterceptor implements HandlerInterceptor {
         }
     }
 
-    private void writeGone(RetiringEndpoint endpoint, String replacement, HttpServletResponse response) {
+    private void writeRefusal(RetiringEndpoint endpoint, Outcome outcome, String replacement,
+            HttpServletResponse response) {
         SunsetPolicy policy = endpoint.policy();
-        String detail = endpoint.endpoint().route() + " was retired on " + policy.sunset() + ".";
+        boolean brownout = outcome == Outcome.BROWNOUT;
+        String detail = endpoint.endpoint().route() + (brownout ? " will be retired on " : " was retired on ")
+                + policy.sunset() + "." + (brownout ? " This call was failed on purpose (brownout)." : "");
         if (policy.replacement() != null) {
             detail += " Use " + policy.replacement() + ".";
         }
         Map<String, Object> problem = new LinkedHashMap<>();
         problem.put("type", policy.docs() == null ? "about:blank" : policy.docs());
-        problem.put("title", "Endpoint retired");
+        problem.put("title", brownout ? "Endpoint sunsetting" : "Endpoint retired");
         problem.put("status", HttpServletResponse.SC_GONE);
         problem.put("detail", detail);
         problem.put("replacement", replacement);
@@ -147,7 +169,7 @@ class SunsetInterceptor implements HandlerInterceptor {
 
         try {
             response.setStatus(HttpServletResponse.SC_GONE);
-            // 410 is cacheable by default, which would outlive the off switch.
+            // 410 is cacheable by default, which would outlive the brownout or the off switch.
             response.setHeader("Cache-Control", "no-store");
             response.setContentType("application/problem+json");
             response.setContentLength(body.length);

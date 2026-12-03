@@ -28,14 +28,21 @@ public class DeprecationWarner {
     private static final int MAX_ENDPOINTS = 1000;
     private static final int MAX_TEXT = 500;
     private static final Pattern VARIABLE_SEGMENT = Pattern.compile(
-            "\\d+|[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}|(?=[^/]*\\d)[A-Za-z0-9_-]{16,}");
+            "\\d+|[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}|(?=[^/]*\\d)[A-Za-z0-9_-]{16,}|.*(@|%40).*");
     private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\u2028\\u2029]");
 
     private final Clock clock;
     private final long intervalMillis;
+    private final CallListener listener;
     private final Map<String, Long> lastWarned = new ConcurrentHashMap<>();
 
     public DeprecationWarner(Duration interval, Clock clock) {
+        this(interval, clock, null);
+    }
+
+    /** @param listener told about every deprecated call, not only those that are logged; may be null */
+    DeprecationWarner(Duration interval, Clock clock, CallListener listener) {
+        this.listener = listener;
         this.intervalMillis = interval.toMillis();
         this.clock = clock;
     }
@@ -45,8 +52,17 @@ public class DeprecationWarner {
         try {
             String deprecation = headers.getFirst("Deprecation");
             String sunset = headers.getFirst("Sunset");
-            if ((deprecation != null || sunset != null) && isDue(key(method, uri, headers.getFirst(ROUTE_HEADER)))) {
+            if (deprecation == null && sunset == null) {
+                return;
+            }
+            String path = path(uri, headers.getFirst(ROUTE_HEADER));
+            if (isDue(uri.getHost() + ":" + uri.getPort() + " " + method + " " + path)) {
                 log.warn("{}", message(method, uri, deprecation, sunset, String.join(",", headers.getValuesAsList("Link"))));
+            }
+            if (listener != null) {
+                LocalDate date = sunset == null ? null : parseHttpDate(sunset);
+                listener.onDeprecatedCall(
+                        String.valueOf(uri.getHost()), method, path, date == null ? "unknown" : date.toString());
             }
         } catch (RuntimeException | LinkageError e) {
             log.debug("Could not read deprecation headers.", e);
@@ -98,17 +114,18 @@ public class DeprecationWarner {
         return lastWarned.putIfAbsent(key, now) == null;
     }
 
-    /** Identifies the endpoint: the route if the server names it, otherwise the path with likely IDs blanked out. */
-    private static String key(String method, URI uri, String route) {
-        String endpoint = route;
-        if (endpoint == null || endpoint.length() > MAX_TEXT) {
-            StringBuilder path = new StringBuilder(method).append(' ');
-            for (String segment : String.valueOf(uri.getRawPath()).split("/")) {
+    /** The path pattern if the server names its route, otherwise the path with likely IDs and emails blanked out. */
+    private static String path(URI uri, String route) {
+        if (route != null && route.length() <= MAX_TEXT && route.indexOf(" /") > 0) {
+            return route.substring(route.indexOf(' ') + 1);
+        }
+        StringBuilder path = new StringBuilder();
+        for (String segment : String.valueOf(uri.getRawPath()).split("/")) {
+            if (!segment.isEmpty()) {
                 path.append('/').append(VARIABLE_SEGMENT.matcher(segment).matches() ? "{}" : segment);
             }
-            endpoint = path.substring(0, Math.min(path.length(), MAX_TEXT));
         }
-        return uri.getHost() + ":" + uri.getPort() + " " + endpoint;
+        return path.isEmpty() ? "/" : path.substring(0, Math.min(path.length(), MAX_TEXT));
     }
 
     /** Drops credentials and the query string, which may hold personal data. */
@@ -124,5 +141,15 @@ public class DeprecationWarner {
         } catch (DateTimeException e) {
             return null;
         }
+    }
+
+    /** Receives every deprecated call. */
+    interface CallListener {
+
+        /**
+         * @param path path pattern with variables left out
+         * @param sunset the date as {@code yyyy-MM-dd}, or {@code unknown}
+         */
+        void onDeprecatedCall(String host, String method, String path, String sunset);
     }
 }

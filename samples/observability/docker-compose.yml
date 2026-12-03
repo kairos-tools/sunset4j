@@ -1,0 +1,24 @@
+# Prometheus and Grafana for the two sample apps, which run on the host. Local use only: Grafana has no login.
+#   docker compose -f samples/observability/docker-compose.yml up
+services:
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    ports: ["127.0.0.1:9090:9090"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../../observability/prometheus-rules.yml:/etc/prometheus/sunset4j-rules.yml:ro
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    ports: ["127.0.0.1:3001:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ../../observability/grafana-dashboard.json:/var/lib/grafana/dashboards/sunset4j.json:ro

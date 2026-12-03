@@ -177,8 +177,14 @@ public final class UsageCounter {
         }
 
         CallerUsage snapshot(String caller) {
-            long refused = count(Outcome.BROWNOUT) + count(Outcome.GONE);
-            return new CallerUsage(caller, count(Outcome.SERVED) + refused, refused,
+            long calls = 0;
+            long refused = 0;
+            for (Outcome outcome : OUTCOMES) {
+                long count = count(outcome);
+                calls += count;
+                refused += outcome.isRefused() ? count : 0;
+            }
+            return new CallerUsage(caller, calls, refused,
                     Instant.ofEpochMilli(firstSeen), Instant.ofEpochMilli(lastSeen.get()));
         }
     }

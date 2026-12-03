@@ -49,7 +49,8 @@ public class InterceptorBenchmark {
         context = new SpringApplicationBuilder(App.class).run("--server.port=0", "--spring.main.banner-mode=off");
         interceptor = new SunsetInterceptor(context.getBean(SunsetRegistry.class), context.getBean(CallerResolver.class),
                 context.getBean(UsageCounter.class),
-                context.getBean(EnforcementSwitch.class), context.getBean(FailureLog.class),
+                context.getBean(EnforcementSwitch.class), context.getBean(Brownouts.class),
+                context.getBeanProvider(CallObserver.class).stream().toList(), context.getBean(FailureLog.class),
                 Clock.systemUTC(), context.getBean(Sunset4jProperties.class));
         Users users = context.getBean(Users.class);
         deprecated = new HandlerMethod(users, "v1");

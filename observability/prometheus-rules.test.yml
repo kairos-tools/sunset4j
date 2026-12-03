@@ -1,0 +1,85 @@
+# promtool test rules prometheus-rules.test.yml
+rule_files:
+  - prometheus-rules.yml
+
+evaluation_interval: 5m
+
+tests:
+  # 20 days of samples, one every 5 minutes. Each case is its own endpoint, watched the whole time unless noted.
+  - interval: 5m
+    input_series:
+      - series: 'sunset4j_endpoint_sunset_time_seconds{job="users", instance="a", method="GET", http_route="/never"}'
+        values: '2592000x5760'
+      - series: 'sunset4j_endpoint_sunset_time_seconds{job="users", instance="a", method="GET", http_route="/once"}'
+        values: '2592000x5760'
+      - series: 'sunset4j_endpoint_sunset_time_seconds{job="users", instance="a", method="GET", http_route="/long-ago"}'
+        values: '2592000x5760'
+      - series: 'sunset4j_endpoint_sunset_time_seconds{job="users", instance="a", method="GET", http_route="/busy"}'
+        values: '2592000x5760'
+      - series: 'sunset4j_endpoint_sunset_time_seconds{job="users", instance="a", method="GET", http_route="/past"}'
+        values: '864000x5760'
+      - series: 'sunset4j_endpoint_sunset_time_seconds{job="users", instance="a", method="GET", http_route="/stopped-instance"}'
+        values: '2592000x5760'
+      # Deployed on day 10.
+      - series: 'sunset4j_endpoint_sunset_time_seconds{job="users", instance="a", method="GET", http_route="/new"}'
+        values: '_x2880 2592000x2880'
+      # Not watched from day 8 to day 13.
+      - series: 'sunset4j_endpoint_sunset_time_seconds{job="users", instance="a", method="GET", http_route="/gap"}'
+        values: '2592000x2304 _x1440 2592000x2015'
+
+      # A single call on day 10. increase() alone reports nothing for it.
+      - series: 'sunset4j_deprecated_calls_total{job="users", instance="a", method="GET", http_route="/once", caller="weekly-report", outcome="served"}'
+        values: '_x2880 1x2880'
+      # Last call on day 2, while the counter lives on.
+      - series: 'sunset4j_deprecated_calls_total{job="users", instance="a", method="GET", http_route="/long-ago", caller="billing-svc", outcome="served"}'
+        values: '1+1x576 577x5183'
+      - series: 'sunset4j_deprecated_calls_total{job="users", instance="a", method="GET", http_route="/busy", caller="billing-svc", outcome="served"}'
+        values: '1+5x5760'
+      - series: 'sunset4j_deprecated_calls_total{job="users", instance="a", method="GET", http_route="/past", caller="billing-svc", outcome="gone"}'
+        values: '1+5x5760'
+      # Called once on an instance that lived for an hour on day 10.
+      - series: 'sunset4j_deprecated_calls_total{job="users", instance="b", method="GET", http_route="/stopped-instance", caller="cron", outcome="served"}'
+        values: '_x2880 1x12 stale'
+
+    promql_expr_test:
+      - expr: sunset4j:safe_to_remove:14d
+        eval_time: 20d
+        exp_samples:
+          - labels: 'sunset4j:safe_to_remove:14d{job="users", method="GET", http_route="/never"}'
+            value: 1
+          - labels: 'sunset4j:safe_to_remove:14d{job="users", method="GET", http_route="/long-ago"}'
+            value: 1
+      - expr: count by (http_route, caller) (sunset4j:active_callers:14d)
+        eval_time: 20d
+        exp_samples:
+          - labels: '{http_route="/once", caller="weekly-report"}'
+            value: 1
+          - labels: '{http_route="/busy", caller="billing-svc"}'
+            value: 1
+          - labels: '{http_route="/past", caller="billing-svc"}'
+            value: 1
+          - labels: '{http_route="/stopped-instance", caller="cron"}'
+            value: 1
+      - expr: count by (http_route) (sunset4j:active_callers:1d)
+        eval_time: 20d
+        exp_samples:
+          - labels: '{http_route="/busy"}'
+            value: 1
+          - labels: '{http_route="/past"}'
+            value: 1
+
+    alert_rule_test:
+      - eval_time: 20d
+        alertname: Sunset4jStillCalledNearSunset
+        exp_alerts:
+          - exp_labels: {severity: warning, job: users, method: GET, http_route: /busy}
+            exp_annotations:
+              summary: "GET /busy of users sunsets within 30 days and still has 1 caller(s)"
+              description: 'Find them with: sunset4j:active_callers:1d{job="users", http_route="/busy"}'
+      - eval_time: 20d
+        alertname: Sunset4jCalledAfterSunset
+        exp_alerts:
+          - exp_labels: {severity: warning, job: users, method: GET, http_route: /past}
+            exp_annotations:
+              summary: "GET /past of users is past its sunset date and still has 1 caller(s)"
+              description: 'Find them with: sunset4j:active_callers:1d{job="users", http_route="/past"}'

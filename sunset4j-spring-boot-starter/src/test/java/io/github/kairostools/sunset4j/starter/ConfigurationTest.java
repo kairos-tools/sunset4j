@@ -136,7 +136,7 @@ class ConfigurationTest {
                 .hasStackTraceContaining("sunset4j.sinks.logging.interval must be at least 1ms");
     }
 
-    private static void eventually(Runnable assertion) {
+    static void eventually(Runnable assertion) {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (true) {
             try {

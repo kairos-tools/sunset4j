@@ -8,6 +8,7 @@ dependencies {
     compileOnly 'org.springframework:spring-web'
     compileOnly 'org.springframework:spring-webflux'
     compileOnly 'io.projectreactor:reactor-core'
+    compileOnly 'io.micrometer:micrometer-core'
 
     annotationProcessor platform("org.springframework.boot:spring-boot-dependencies:${bootBaseline}")
     annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
@@ -15,6 +16,7 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-web'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'io.micrometer:micrometer-core'
     if (bootVersion.startsWith('4.')) {
         // Boot 4 moved the HTTP client support out of the web starters.
         testImplementation 'org.springframework.boot:spring-boot-starter-restclient'

@@ -27,3 +27,11 @@ jobs:
             17
       - uses: gradle/actions/setup-gradle@v5
       - run: ./gradlew build -PbootVersion=${{ matrix.boot }} -PtestJavaVersion=${{ matrix.java }}
+
+  prometheus-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: >
+          docker run --rm -v "$PWD/observability:/rules:ro" -w /rules --entrypoint promtool
+          prom/prometheus:v3.16.0 test rules prometheus-rules.test.yml

@@ -6,9 +6,16 @@ management:
     web:
       exposure:
         # sunsetenforcement can switch off 410 responses. Protect it in a real service.
-        include: health, deprecations, sunsetenforcement
+        include: health, deprecations, sunsetenforcement, prometheus
 
 sunset4j:
   sinks:
     logging:
       interval: 10s   # 1h by default; short here so there is something to see
+  brownout:
+    enabled: true     # false by default
+    dry-run: true     # only logs and counts what would be refused; set to false to see calls fail
+    window: 30s       # 5m by default
+    schedule:         # the default is 30d: 0.01, 14d: 0.05, 7d: 0.25
+      365d: 0.2       # already active, so there is something to see
+    allowlist: [payments-core]

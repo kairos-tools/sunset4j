@@ -1,0 +1,61 @@
+# Recording rules and alerts for services that use sunset4j-spring-boot-starter.
+# They group by "job", which Prometheus sets from the scrape configuration.
+#
+# A counter that has just appeared already holds its first calls, and increase() does not see those. A caller that
+# calls once a week from a fresh instance would go unnoticed. The "or ... unless ... offset" half of each
+# active_callers rule covers that: a series that did not exist at the start of the window was created by a call in it.
+groups:
+  - name: sunset4j
+    interval: 5m
+    rules:
+      # Who called which deprecated endpoint in the last 14 days. Refused calls count too. The value is a rough number
+      # of calls; what matters is whether there is a series at all.
+      - record: sunset4j:active_callers:14d
+        expr: |
+          (sum by (job, method, http_route, caller) (increase(sunset4j_deprecated_calls_total[14d])) > 0)
+          or
+          sum by (job, method, http_route, caller) (
+            last_over_time(sunset4j_deprecated_calls_total[14d]) unless sunset4j_deprecated_calls_total offset 14d
+          )
+
+      - record: sunset4j:active_callers:1d
+        expr: |
+          (sum by (job, method, http_route, caller) (increase(sunset4j_deprecated_calls_total[1d])) > 0)
+          or
+          sum by (job, method, http_route, caller) (
+            last_over_time(sunset4j_deprecated_calls_total[1d]) unless sunset4j_deprecated_calls_total offset 1d
+          )
+
+      - record: sunset4j:days_left
+        expr: (min by (job, method, http_route) (sunset4j_endpoint_sunset_time_seconds) - time()) / 86400
+
+      # One series per endpoint that nobody called for 14 days. "No calls" only means something if the service was
+      # being watched, so this also asks for metrics in at least 95% of the hours in those 14 days.
+      - record: sunset4j:safe_to_remove:14d
+        expr: |
+          (
+            count_over_time(max by (job, method, http_route) (sunset4j_endpoint_sunset_time_seconds)[14d:1h]) >= 320
+            unless on (job, method, http_route) sunset4j:active_callers:14d
+          ) * 0 + 1
+
+      - alert: Sunset4jStillCalledNearSunset
+        expr: |
+          count by (job, method, http_route) (sunset4j:active_callers:1d)
+          and on (job, method, http_route) (sunset4j:days_left > 0 and sunset4j:days_left <= 30)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.method }} {{ $labels.http_route }} of {{ $labels.job }} sunsets within 30 days and still has {{ $value }} caller(s)"
+          description: "Find them with: sunset4j:active_callers:1d{job=\"{{ $labels.job }}\", http_route=\"{{ $labels.http_route }}\"}"
+
+      - alert: Sunset4jCalledAfterSunset
+        expr: |
+          count by (job, method, http_route) (sunset4j:active_callers:1d)
+          and on (job, method, http_route) (sunset4j:days_left <= 0)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.method }} {{ $labels.http_route }} of {{ $labels.job }} is past its sunset date and still has {{ $value }} caller(s)"
+          description: "Find them with: sunset4j:active_callers:1d{job=\"{{ $labels.job }}\", http_route=\"{{ $labels.http_route }}\"}"

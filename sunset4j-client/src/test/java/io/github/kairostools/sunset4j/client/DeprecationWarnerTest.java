@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -107,6 +108,25 @@ class DeprecationWarnerTest {
         now = now.plus(Duration.ofHours(1));
         inspect("http://a/fresh", "Deprecation", "@1");
         assertThat(warnings(output)).isEqualTo(1001);
+    }
+
+    @Test
+    void reportsPathPatternsWithoutPersonalData() {
+        List<String> calls = new ArrayList<>();
+        DeprecationWarner counting = new DeprecationWarner(Duration.ofHours(1), Clock.systemUTC(),
+                (host, method, path, sunset) -> calls.add(host + " " + method + " " + path + " " + sunset));
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("Sunset", "Mon, 01 Mar 2027 00:00:00 GMT");
+        counting.inspect("GET", URI.create("http://a/users/jane@example.com/orders/7?q=1"), headers);
+        counting.inspect("GET", URI.create("http://a/users/jane%40example.com"), headers);
+        counting.inspect("GET", URI.create("http://a"), headers);
+        headers.set("Sunset4j-Route", "* /users/{name}");
+        headers.set("Sunset", "soon");
+        counting.inspect("POST", URI.create("http://a/users/jane"), headers);
+        headers.set("Sunset4j-Route", "nonsense");
+        counting.inspect("POST", URI.create("http://a/users/5"), headers);
+        assertThat(calls).containsExactly("a GET /users/{}/orders/{} 2027-03-01", "a GET /users/{} 2027-03-01",
+                "a GET / 2027-03-01", "a POST /users/{name} unknown", "a POST /users/{} unknown");
     }
 
     @Test

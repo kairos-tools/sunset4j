@@ -1,5 +1,6 @@
 package io.github.kairostools.sunset4j.client;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -23,8 +24,21 @@ import org.springframework.web.reactive.function.client.WebClient;
 public class Sunset4jClientAutoConfiguration {
 
     @Bean
-    DeprecationWarner sunset4jDeprecationWarner(Sunset4jClientProperties properties, ObjectProvider<Clock> clock) {
-        return new DeprecationWarner(properties.warnInterval(), clock.getIfUnique(Clock::systemUTC));
+    DeprecationWarner sunset4jDeprecationWarner(Sunset4jClientProperties properties, ObjectProvider<Clock> clock,
+            ObjectProvider<DeprecationWarner.CallListener> listener) {
+        return new DeprecationWarner(
+                properties.warnInterval(), clock.getIfUnique(Clock::systemUTC), listener.getIfAvailable());
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(MeterRegistry.class)
+    @ConditionalOnProperty(name = "sunset4j.client.metrics.enabled", matchIfMissing = true)
+    static class Metrics {
+
+        @Bean
+        DeprecationWarner.CallListener sunset4jDeprecatedCallMeter(ObjectProvider<MeterRegistry> registry) {
+            return new DeprecatedCallMeter(registry);
+        }
     }
 
     @Configuration(proxyBeanMethods = false)

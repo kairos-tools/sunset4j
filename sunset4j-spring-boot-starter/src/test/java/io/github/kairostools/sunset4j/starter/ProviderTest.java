@@ -163,10 +163,10 @@ class ProviderTest {
 
         String report = app.get("/actuator/deprecations").body();
 
-        assertThat(report).startsWith("{\"scope\":\"instance\",\"trackingSince\":\"2026-12-01T09:00:00Z\",\"internalErrors\":0,");
+        assertThat(report).startsWith("{\"scope\":\"instance\",\"trackingSince\":\"2026-12-01T09:00:00Z\",\"internalErrors\":0,\"brownouts\":\"off\",");
         assertThat(report).contains("{\"endpoint\":\"GET /v1/users/{id}\",\"deprecatedSince\":\"2026-12-01\","
                 + "\"sunset\":\"2027-03-01\",\"daysLeft\":90,\"replacement\":\"/v2/users/{id}\","
-                + "\"docs\":\"https://docs.example.com/migrate-users\",\"callers\":["
+                + "\"docs\":\"https://docs.example.com/migrate-users\",\"brownoutShare\":0.0,\"callers\":["
                 + "{\"id\":\"billing-svc\",\"calls\":2,\"refused\":0,"
                 + "\"firstSeen\":\"2026-12-01T09:00:00Z\",\"lastSeen\":\"2026-12-01T09:00:00Z\"},"
                 + "{\"id\":\"unknown\",\"calls\":1,\"refused\":0,"

@@ -30,6 +30,7 @@ final class RetiringEndpoint {
     private final String sunsetHeader;
     private final String docsLink;
     private final Throttle pastSunsetWarning = new Throttle(Duration.ofHours(1).toMillis());
+    private final Throttle brownoutNotice = new Throttle(Duration.ofHours(1).toMillis());
 
     /**
      * @param method the HTTP method, or null if the mapping accepts any
@@ -112,5 +113,9 @@ final class RetiringEndpoint {
 
     Throttle pastSunsetWarning() {
         return pastSunsetWarning;
+    }
+
+    Throttle brownoutNotice() {
+        return brownoutNotice;
     }
 }

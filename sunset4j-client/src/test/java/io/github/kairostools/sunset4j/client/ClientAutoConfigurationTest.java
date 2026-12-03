@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.Map;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -34,7 +37,7 @@ class ClientAutoConfigurationTest {
     void startServer() throws Exception {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
-            exchange.getResponseHeaders().add("Sunset", "Sat, 01 Mar 2099 00:00:00 GMT");
+            exchange.getResponseHeaders().add("Sunset", "Sun, 01 Mar 2099 00:00:00 GMT");
             exchange.getResponseHeaders().add("Deprecation", "@1796083200");
             exchange.sendResponseHeaders(exchange.getRequestURI().getPath().equals("/gone") ? 410 : 204, -1);
             exchange.close();
@@ -93,6 +96,38 @@ class ClientAutoConfigurationTest {
     }
 
     @Test
+    void countsEveryDeprecatedCall() {
+        run(context -> {
+            for (int id = 1; id <= 3; id++) {
+                context.getBean(RestClient.class).get().uri(url + "/users/" + id).retrieve().toBodilessEntity();
+            }
+            assertThat(context.getBean(MeterRegistry.class).get("sunset4j.client.deprecated.calls")
+                    .tags("host", "localhost", "method", "GET", "path", "/users/{}", "sunset", "2099-03-01")
+                    .counter().count()).isEqualTo(3);
+        });
+        run(context -> {
+            context.getBean(RestClient.class).get().uri(url + "/users/1").retrieve().toBodilessEntity();
+            assertThat(context.getBean(MeterRegistry.class).getMeters()).isEmpty();
+        }, "--sunset4j.client.metrics.enabled=false");
+    }
+
+    @Test
+    void limitsTheNumberOfMeters() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("registry", registry);
+        DeprecatedCallMeter meter = new DeprecatedCallMeter(beans.getBeanProvider(MeterRegistry.class));
+        for (int round = 0; round < 2; round++) {
+            for (int i = 0; i < 1100; i++) {
+                meter.onDeprecatedCall("users", "GET", "/page-" + i, "2099-03-01");
+            }
+        }
+        assertThat(registry.getMeters()).hasSize(1001);
+        assertThat(registry.get("sunset4j.client.deprecated.calls").tag("path", "other").counter().count()).isEqualTo(200);
+        assertThat(registry.get("sunset4j.client.deprecated.calls").tag("path", "/page-7").counter().count()).isEqualTo(2);
+    }
+
+    @Test
     void leavesMocksAlone() {
         RestClient restClient = mock(RestClient.class);
         assertThat(new BlockingClientPostProcessor(null).postProcessAfterInitialization(restClient, "mock")).isSameAs(restClient);
@@ -124,6 +159,11 @@ class ClientAutoConfigurationTest {
     @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration
     static class App {
+
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
+        }
 
         @Bean
         RestTemplate restTemplate() {
