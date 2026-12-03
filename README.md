@@ -9,22 +9,22 @@ in their own logs.
 It needs Java 17+ and Spring Boot 3.2+ or 4, with Spring MVC on the provider side. No database or metrics system is
 required.
 
-> **Status: 0.3.0-RC1**, a release candidate on Maven Central. Until 1.0, settings and classes may change between minor
-> versions. The [changelog](CHANGELOG.md) lists such changes.
+> **Status: 0.3.0**, on Maven Central. Until 1.0, settings and classes may change between minor versions. The
+> [changelog](CHANGELOG.md) lists such changes.
 
 ## Quick start
 
 ### Provider: mark the endpoint
 
 ```groovy
-implementation 'io.github.kairos-tools:sunset4j-spring-boot-starter:0.3.0-RC1'
+implementation 'io.github.kairos-tools:sunset4j-spring-boot-starter:0.3.0'
 ```
 
 ```xml
 <dependency>
   <groupId>io.github.kairos-tools</groupId>
   <artifactId>sunset4j-spring-boot-starter</artifactId>
-  <version>0.3.0-RC1</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
@@ -54,7 +54,7 @@ the annotation. To keep serving and only log a warning, set `sunset4j.after-suns
 ### Consumer: add the client module
 
 ```groovy
-implementation 'io.github.kairos-tools:sunset4j-client:0.3.0-RC1'
+implementation 'io.github.kairos-tools:sunset4j-client:0.3.0'
 ```
 
 With Maven, use the artifact `sunset4j-client`.
